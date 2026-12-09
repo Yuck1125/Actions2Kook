@@ -3,7 +3,7 @@ name: YouTube to KOOK
 
 on:
   schedule:
-    - cron: "13 * * * *"
+    - cron: "33 * * * *"
 
   workflow_dispatch:
   
