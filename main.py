@@ -7,6 +7,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 from pathlib import Path
+from datetime import datetime, timezone, timedelta
 
 TOKEN = os.environ["KOOK_PIPE_TOKEN"]
 
@@ -22,20 +23,50 @@ KOOK_URL = (
 CHANNELS_FILE = Path("config/channels.json")
 STATE_FILE = Path("state.json")
 
+BEIJING_TZ = timezone(timedelta(hours=8))
+
 ATOM = "{http://www.w3.org/2005/Atom}"
 YT = "{http://www.youtube.com/xml/schemas/2015}"
+
 
 def load_json(path, default):
     if not path.exists():
         return default
 
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(
+        path.read_text(encoding="utf-8")
+    )
+
 
 def save_state(state):
     STATE_FILE.write_text(
-        json.dumps(state, ensure_ascii=False, indent=2),
+        json.dumps(
+            state,
+            ensure_ascii=False,
+            indent=2
+        ),
         encoding="utf-8"
     )
+
+
+def format_datetime(value):
+    if not value:
+        return ""
+
+    try:
+        dt = datetime.fromisoformat(value)
+
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+
+        dt = dt.astimezone(BEIJING_TZ)
+
+        return dt.strftime("%Y-%m-%d %H:%M:%S")
+
+    except (ValueError, TypeError):
+        print(f"Invalid datetime: {value}")
+        return value
+
 
 def fetch_videos(channel_id):
     url = RSS_URL.format(
@@ -98,11 +129,14 @@ def fetch_videos(channel_id):
 
     return videos
 
+
 def send_to_kook(channel_name, video):
     payload = {
         "channel_name": channel_name,
         "title": video["title"],
-        "published": video["published"],
+        "published": format_datetime(
+            video["published"]
+        ),
         "url": video["url"]
     }
 
@@ -113,7 +147,8 @@ def send_to_kook(channel_name, video):
     request = urllib.request.Request(
         f"{KOOK_URL}?{query}",
         data=json.dumps(
-            payload, ensure_ascii=False
+            payload,
+            ensure_ascii=False
         ).encode("utf-8"),
         headers={
             "Content-Type": "application/json"
@@ -145,6 +180,7 @@ def send_to_kook(channel_name, video):
                 raise
 
             time.sleep(2 ** attempt)
+
 
 def main():
     channels = load_json(CHANNELS_FILE, [])
@@ -201,6 +237,7 @@ def main():
 
             # 继续处理其他频道
             continue
+
 
 if __name__ == "__main__":
     main()
