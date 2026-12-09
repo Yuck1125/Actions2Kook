@@ -2,6 +2,7 @@
 import json
 import os
 import time
+import uuid
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -19,6 +20,8 @@ RSS_URL = (
 KOOK_URL = (
     "https://www.kookapp.cn/api/v3/message/send-pipemsg"
 )
+ASSET_URL = "https://www.kookapp.cn/api/v3/asset/create"
+
 
 CHANNELS_FILE = Path("config/channels.json")
 STATE_FILE = Path("state.json")
@@ -145,6 +148,10 @@ def fetch_videos(channel_id):
 
 
 def send_to_kook(channel_name, video):
+    thumbnail_url = upload_thumbnail(video["thumbnail"])
+    print("YouTube 缩略图 URL: %s", video["thumbnail"])
+    print"KOOK 缩略图 URL: %s", thumbnail_url)
+
     payload = {
         "channel_name": channel_name,
         "title": video["title"],
@@ -152,7 +159,7 @@ def send_to_kook(channel_name, video):
             video["published"]
         ),
         "url": video["url"],
-        "thumbnail": video["thumbnail"]
+        "thumbnail": thumbnail_url
     }
 
     print(
@@ -200,6 +207,62 @@ def send_to_kook(channel_name, video):
                 raise
 
             time.sleep(2 ** attempt)
+
+def upload_thumbnail(image_url):
+    """下载 YouTube 缩略图并上传到 KOOK。"""
+
+    # 下载图片
+    request = urllib.request.Request(
+        image_url,
+        headers={"User-Agent": "Mozilla/5.0"}
+    )
+
+    with urllib.request.urlopen(request, timeout=30) as response:
+        image_data = response.read()
+
+    if not image_data:
+        raise RuntimeError("Thumbnail download failed")
+
+    # 构造 multipart/form-data
+    boundary = uuid.uuid4().hex
+
+    body = (
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="file"; filename="thumbnail.jpg"\r\n'
+        "Content-Type: image/jpeg\r\n"
+        "\r\n"
+    ).encode("utf-8")
+
+    body += image_data
+    body += f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+    request = urllib.request.Request(
+        ASSET_URL,
+        data=body,
+        headers={
+            "Authorization": (
+                f"Bot {os.environ['KOOK_BOT_TOKEN']}"
+            ),
+            "Content-Type": (
+                f"multipart/form-data; boundary={boundary}"
+            )
+        },
+        method="POST"
+    )
+
+    with urllib.request.urlopen(request, timeout=30) as response:
+        result = json.loads(response.read())
+
+    if result.get("code") != 0:
+        raise RuntimeError(
+            f"KOOK Asset upload failed: {result}"
+        )
+
+    thumbnail_url = result["data"]["url"]
+
+    logger.info("Thumbnail uploaded: %s", thumbnail_url)
+
+    return thumbnail_url
 
 
 def main():
