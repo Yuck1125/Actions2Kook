@@ -1,0 +1,191 @@
+
+import json
+import os
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+from pathlib import Path
+
+TOKEN = os.environ["KOOK_PIPE_TOKEN"]
+
+RSS_URL = (
+    "https://www.youtube.com/feeds/videos.xml"
+    "?channel_id={}"
+)
+
+KOOK_URL = (
+    "https://www.kookapp.cn/api/v3/message/send-pipemsg"
+)
+
+CHANNELS_FILE = Path("config/channels.json")
+STATE_FILE = Path("state.json")
+
+ATOM = "{http://www.w3.org/2005/Atom}"
+YT = "{http://www.youtube.com/xml/schemas/2015}"
+
+def load_json(path, default):
+    if not path.exists():
+        return default
+
+    return json.loads(path.read_text(encoding="utf-8"))
+
+def save_state(state):
+    STATE_FILE.write_text(
+        json.dumps(state, ensure_ascii=False, indent=2),
+        encoding="utf-8"
+    )
+
+def fetch_videos(channel_id):
+    url = RSS_URL.format(
+        urllib.parse.quote(channel_id, safe="")
+    )
+
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "YouTube2KOOK/1.0"
+        }
+    )
+
+    with urllib.request.urlopen(
+        request, timeout=30
+    ) as response:
+        root = ET.fromstring(response.read())
+
+    videos = []
+
+    for entry in root.findall(f"{ATOM}entry"):
+        video_id = entry.findtext(
+            f"{YT}videoId"
+        )
+
+        title = entry.findtext(
+            f"{ATOM}title", default="Untitled"
+        )
+
+        published = entry.findtext(
+            f"{ATOM}published", default=""
+        )
+
+        if not video_id:
+            continue
+
+        videos.append({
+            "id": video_id,
+            "title": title,
+            "published": published,
+            "url": (
+                f"https://www.youtube.com/watch?v={video_id}"
+            )
+        })
+
+    return videos
+
+def send_to_kook(channel_name, video):
+    payload = {
+        "channel_name": channel_name,
+        "title": video["title"],
+        "published": video["published"],
+        "url": video["url"]
+    }
+
+    query = urllib.parse.urlencode({
+        "access_token": TOKEN
+    })
+
+    request = urllib.request.Request(
+        f"{KOOK_URL}?{query}",
+        data=json.dumps(
+            payload, ensure_ascii=False
+        ).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json"
+        },
+        method="POST"
+    )
+
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(
+                request, timeout=30
+            ) as response:
+                result = json.loads(response.read())
+
+            if result.get("code") != 0:
+                raise RuntimeError(
+                    f"KOOK API error: {result}"
+                )
+
+            print(f"Sent: {video['title']}")
+            return
+
+        except Exception as error:
+            print(
+                f"Attempt {attempt + 1} failed: {error}"
+            )
+
+            if attempt == 2:
+                raise
+
+            time.sleep(2 ** attempt)
+
+def main():
+    channels = load_json(CHANNELS_FILE, [])
+    state = load_json(STATE_FILE, {})
+
+    if not channels:
+        raise RuntimeError("No channels configured")
+
+    for channel in channels:
+        name = channel["name"]
+        channel_id = channel["channel_id"]
+
+        print(f"Checking: {name}")
+
+        try:
+            videos = fetch_videos(channel_id)
+
+            if not videos:
+                print("No videos found")
+                continue
+
+            ids = [video["id"] for video in videos]
+
+            # 第一次运行：建立历史基线
+            if channel_id not in state:
+                state[channel_id] = ids
+                save_state(state)
+                print(f"Initialized: {name}")
+                continue
+
+            seen = set(state[channel_id])
+
+            new_videos = [
+                video for video in reversed(videos)
+                if video["id"] not in seen
+            ]
+
+            for video in new_videos:
+                # 只有成功发送后才记录
+                send_to_kook(name, video)
+
+                state[channel_id].append(
+                    video["id"]
+                )
+
+                state[channel_id] = (
+                    state[channel_id][-100:]
+                )
+
+                save_state(state)
+
+        except Exception as error:
+            print(f"Channel failed: {name}: {error}")
+
+            # 继续处理其他频道
+            continue
+
+if __name__ == "__main__":
+    main()
