@@ -30,6 +30,7 @@ jobs:
       - name: Run RSS Monitor
         env:
           KOOK_PIPE_TOKEN: ${{ secrets.KOOK_PIPE_TOKEN }}
+          KOOK_BOT_TOKEN: ${{ secrets.KOOK_BOT_TOKEN }}
         run: python main.py
 
       - name: Save State
