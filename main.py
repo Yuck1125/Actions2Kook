@@ -27,6 +27,7 @@ BEIJING_TZ = timezone(timedelta(hours=8))
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 YT = "{http://www.youtube.com/xml/schemas/2015}"
+MEDIA = "{http://search.yahoo.com/mrss/}"
 
 
 def load_json(path, default):
@@ -100,7 +101,19 @@ def fetch_videos(channel_id):
             f"{ATOM}published", default=""
         )
 
-        if not video_id:
+        media_group = entry.find(f"{MEDIA}group")
+
+        thumbnail = ""
+
+        if media_group is not None:
+            thumbnail_element = media_group.find(
+                f"{MEDIA}thumbnail"
+            )
+
+            if thumbnail_element is not None:
+                thumbnail = thumbnail_element.get("url", "")
+
+            if not video_id:
             continue
 
         link = entry.find(
@@ -122,6 +135,7 @@ def fetch_videos(channel_id):
             "id": video_id,
             "title": title,
             "published": published,
+            "thumbnail": thumbnail,
             "url": video_url or (
                 f"https://www.youtube.com/watch?v={video_id}"
             )
@@ -137,7 +151,8 @@ def send_to_kook(channel_name, video):
         "published": format_datetime(
             video["published"]
         ),
-        "url": video["url"]
+        "url": video["url"],
+        "thumbnail": video["thumbnail"]
     }
 
     query = urllib.parse.urlencode({
