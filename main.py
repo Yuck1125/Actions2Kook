@@ -211,6 +211,8 @@ def main():
     if not channels:
         raise RuntimeError("No channels configured")
 
+    has_error = False
+
     for channel in channels:
         name = channel["name"]
         channel_id = channel["channel_id"]
@@ -255,6 +257,7 @@ def main():
                 save_state(state)
 
         except Exception as error:
+            has_error = True
             print(f"Channel failed: {name}: {error}")
 
             # 继续处理其他频道
