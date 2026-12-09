@@ -260,7 +260,7 @@ def upload_thumbnail(image_url):
 
     thumbnail_url = result["data"]["url"]
 
-    logger.info("Thumbnail uploaded: %s", thumbnail_url)
+    print.info("Thumbnail uploaded: %s", thumbnail_url)
 
     return thumbnail_url
 
