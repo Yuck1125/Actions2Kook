@@ -72,11 +72,26 @@ def fetch_videos(channel_id):
         if not video_id:
             continue
 
+        link = entry.find(
+            f"{ATOM}link"
+        )
+
+        video_url = (
+            link.get("href", "")
+            if link is not None
+            else ""
+        )
+
+        # 过滤 Shorts
+        if "/shorts/" in video_url:
+            print(f"Skipped Short: {title}")
+            continue
+
         videos.append({
             "id": video_id,
             "title": title,
             "published": published,
-            "url": (
+            "url": video_url or (
                 f"https://www.youtube.com/watch?v={video_id}"
             )
         })
@@ -155,7 +170,7 @@ def main():
 
             # 第一次运行：建立历史基线
             if channel_id not in state:
-                state[channel_id] = ids
+                state[channel_id] = ids[-100:]
                 save_state(state)
                 print(f"Initialized: {name}")
                 continue
