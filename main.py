@@ -150,7 +150,7 @@ def fetch_videos(channel_id):
 def send_to_kook(channel_name, video):
     thumbnail_url = upload_thumbnail(video["thumbnail"])
     print("YouTube 缩略图 URL: %s", video["thumbnail"])
-    print"KOOK 缩略图 URL: %s", thumbnail_url)
+    print("KOOK 缩略图 URL: %s", thumbnail_url)
 
     payload = {
         "channel_name": channel_name,
