@@ -155,6 +155,11 @@ def send_to_kook(channel_name, video):
         "thumbnail": video["thumbnail"]
     }
 
+    logger.info(
+        "KOOK Request Payload:\n%s",
+        json.dumps(payload, ensure_ascii=False, indent=2)
+    )
+    
     query = urllib.parse.urlencode({
         "access_token": TOKEN
     })
