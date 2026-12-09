@@ -268,9 +268,7 @@ def main():
         )
         raise RuntimeError("YouTube2KOOK execution failed")
 
-   print(
-        f"YouTube2KOOK finished successfully, elapsed: {elapsed:.2f}s"
-    )
+    print(f"YouTube2KOOK finished successfully, elapsed: {elapsed:.2f}s")
 
 
 if __name__ == "__main__":
