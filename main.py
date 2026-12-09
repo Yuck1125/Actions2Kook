@@ -2,6 +2,7 @@
 import json
 import os
 import time
+import uuid
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -19,6 +20,8 @@ RSS_URL = (
 KOOK_URL = (
     "https://www.kookapp.cn/api/v3/message/send-pipemsg"
 )
+ASSET_URL = "https://www.kookapp.cn/api/v3/asset/create"
+
 
 CHANNELS_FILE = Path("config/channels.json")
 STATE_FILE = Path("state.json")
@@ -27,6 +30,7 @@ BEIJING_TZ = timezone(timedelta(hours=8))
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 YT = "{http://www.youtube.com/xml/schemas/2015}"
+MEDIA = "{http://search.yahoo.com/mrss/}"
 
 
 def load_json(path, default):
@@ -100,8 +104,20 @@ def fetch_videos(channel_id):
             f"{ATOM}published", default=""
         )
 
-        if not video_id:
-            continue
+        media_group = entry.find(f"{MEDIA}group")
+
+        thumbnail = ""
+
+        if media_group is not None:
+            thumbnail_element = media_group.find(
+                f"{MEDIA}thumbnail"
+            )
+
+            if thumbnail_element is not None:
+                thumbnail = thumbnail_element.get("url", "")
+
+            if not video_id:
+                continue
 
         link = entry.find(
             f"{ATOM}link"
@@ -113,15 +129,15 @@ def fetch_videos(channel_id):
             else ""
         )
 
-        # 过滤 Shorts
         if "/shorts/" in video_url:
-            print(f"Skipped Short: {title}")
+#             print(f"Skipped Short: {title}")
             continue
 
         videos.append({
             "id": video_id,
             "title": title,
             "published": published,
+            "thumbnail": thumbnail,
             "url": video_url or (
                 f"https://www.youtube.com/watch?v={video_id}"
             )
@@ -131,15 +147,23 @@ def fetch_videos(channel_id):
 
 
 def send_to_kook(channel_name, video):
+    thumbnail_url = upload_thumbnail(video["thumbnail"])
+
     payload = {
         "channel_name": channel_name,
         "title": video["title"],
         "published": format_datetime(
             video["published"]
         ),
-        "url": video["url"]
+        "url": video["url"],
+        "thumbnail": thumbnail_url
     }
 
+    print(
+        "KOOK Request Payload:\n%s",
+        json.dumps(payload, ensure_ascii=False, indent=2)
+    )
+    
     query = urllib.parse.urlencode({
         "access_token": TOKEN
     })
@@ -181,13 +205,69 @@ def send_to_kook(channel_name, video):
 
             time.sleep(2 ** attempt)
 
+def upload_thumbnail(image_url):
+    request = urllib.request.Request(
+        image_url,
+        headers={"User-Agent": "Mozilla/5.0"}
+    )
+
+    with urllib.request.urlopen(request, timeout=30) as response:
+        image_data = response.read()
+
+    if not image_data:
+        raise RuntimeError("Thumbnail download failed")
+
+    boundary = uuid.uuid4().hex
+
+    body = (
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="file"; filename="thumbnail.jpg"\r\n'
+        "Content-Type: image/jpeg\r\n"
+        "\r\n"
+    ).encode("utf-8")
+
+    body += image_data
+    body += f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+    request = urllib.request.Request(
+        ASSET_URL,
+        data=body,
+        headers={
+            "Authorization": (
+                f"Bot {os.environ['KOOK_BOT_TOKEN']}"
+            ),
+            "Content-Type": (
+                f"multipart/form-data; boundary={boundary}"
+            )
+        },
+        method="POST"
+    )
+
+    with urllib.request.urlopen(request, timeout=30) as response:
+        result = json.loads(response.read())
+
+    if result.get("code") != 0:
+        raise RuntimeError(
+            f"KOOK Asset upload failed: {result}"
+        )
+
+    thumbnail_url = result["data"]["url"]
+
+    print("Thumbnail uploaded: %s", thumbnail_url)
+
+    return thumbnail_url
+
 
 def main():
+    start_time = time.time()
+    print("YouTube2KOOK started")
     channels = load_json(CHANNELS_FILE, [])
     state = load_json(STATE_FILE, {})
 
     if not channels:
         raise RuntimeError("No channels configured")
+
+    has_error = False
 
     for channel in channels:
         name = channel["name"]
@@ -204,7 +284,6 @@ def main():
 
             ids = [video["id"] for video in videos]
 
-            # 第一次运行：建立历史基线
             if channel_id not in state:
                 state[channel_id] = ids[-100:]
                 save_state(state)
@@ -219,7 +298,6 @@ def main():
             ]
 
             for video in new_videos:
-                # 只有成功发送后才记录
                 send_to_kook(name, video)
 
                 state[channel_id].append(
@@ -233,10 +311,20 @@ def main():
                 save_state(state)
 
         except Exception as error:
+            has_error = True
             print(f"Channel failed: {name}: {error}")
 
-            # 继续处理其他频道
             continue
+            
+    elapsed = time.time() - start_time
+
+    if has_error:
+        print(
+            f"YouTube2KOOK finished with errors, elapsed: {elapsed:.2f}s"
+        )
+        raise RuntimeError("YouTube2KOOK execution failed")
+
+    print(f"YouTube2KOOK finished successfully, elapsed: {elapsed:.2f}s")
 
 
 if __name__ == "__main__":
