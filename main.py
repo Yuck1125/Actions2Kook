@@ -129,9 +129,8 @@ def fetch_videos(channel_id):
             else ""
         )
 
-        # 过滤 Shorts
         if "/shorts/" in video_url:
-            print(f"Skipped Short: {title}")
+#             print(f"Skipped Short: {title}")
             continue
 
         videos.append({
@@ -149,8 +148,6 @@ def fetch_videos(channel_id):
 
 def send_to_kook(channel_name, video):
     thumbnail_url = upload_thumbnail(video["thumbnail"])
-    print("YouTube 缩略图 URL: %s", video["thumbnail"])
-    print("KOOK 缩略图 URL: %s", thumbnail_url)
 
     payload = {
         "channel_name": channel_name,
@@ -209,9 +206,6 @@ def send_to_kook(channel_name, video):
             time.sleep(2 ** attempt)
 
 def upload_thumbnail(image_url):
-    """下载 YouTube 缩略图并上传到 KOOK。"""
-
-    # 下载图片
     request = urllib.request.Request(
         image_url,
         headers={"User-Agent": "Mozilla/5.0"}
@@ -223,7 +217,6 @@ def upload_thumbnail(image_url):
     if not image_data:
         raise RuntimeError("Thumbnail download failed")
 
-    # 构造 multipart/form-data
     boundary = uuid.uuid4().hex
 
     body = (
@@ -291,7 +284,6 @@ def main():
 
             ids = [video["id"] for video in videos]
 
-            # 第一次运行：建立历史基线
             if channel_id not in state:
                 state[channel_id] = ids[-100:]
                 save_state(state)
@@ -306,7 +298,6 @@ def main():
             ]
 
             for video in new_videos:
-                # 只有成功发送后才记录
                 send_to_kook(name, video)
 
                 state[channel_id].append(
@@ -323,7 +314,6 @@ def main():
             has_error = True
             print(f"Channel failed: {name}: {error}")
 
-            # 继续处理其他频道
             continue
             
     elapsed = time.time() - start_time
