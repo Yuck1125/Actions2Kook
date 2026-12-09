@@ -114,7 +114,7 @@ def fetch_videos(channel_id):
                 thumbnail = thumbnail_element.get("url", "")
 
             if not video_id:
-            continue
+                continue
 
         link = entry.find(
             f"{ATOM}link"
