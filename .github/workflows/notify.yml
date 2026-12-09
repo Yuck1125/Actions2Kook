@@ -6,6 +6,10 @@ on:
     - cron: "13 * * * *"
 
   workflow_dispatch:
+  
+  repository_dispatch:
+    types:
+      - external-cron
 
 permissions:
   contents: write
