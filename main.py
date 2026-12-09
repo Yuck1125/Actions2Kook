@@ -268,6 +268,7 @@ def main():
         raise RuntimeError("No channels configured")
 
     has_error = False
+    latest_added = {}
 
     for channel in channels:
         name = channel["name"]
@@ -307,6 +308,8 @@ def main():
                 state[channel_id] = (
                     state[channel_id][-100:]
                 )
+                
+                latest_added[channel_id] = video["id"]
 
                 save_state(state)
 
@@ -315,7 +318,19 @@ def main():
             print(f"Channel failed: {name}: {error}")
 
             continue
-            
+
+    if os.getenv("GITHUB_REF_NAME") != "main":
+        for channel_id, video_id in latest_added.items():
+            if (
+                state.get(channel_id)
+                and state[channel_id][-1] == video_id
+            ):
+                state[channel_id].pop()
+
+        if latest_added:
+            save_state(state)
+        print("Non-main branch: latest video IDs reverted")
+    
     elapsed = time.time() - start_time
 
     if has_error:
