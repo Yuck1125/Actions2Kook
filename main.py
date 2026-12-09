@@ -155,7 +155,7 @@ def send_to_kook(channel_name, video):
         "thumbnail": video["thumbnail"]
     }
 
-    logger.info(
+    print(
         "KOOK Request Payload:\n%s",
         json.dumps(payload, ensure_ascii=False, indent=2)
     )
@@ -203,6 +203,8 @@ def send_to_kook(channel_name, video):
 
 
 def main():
+    start_time = time.time()
+    print("YouTube2KOOK started")
     channels = load_json(CHANNELS_FILE, [])
     state = load_json(STATE_FILE, {})
 
@@ -257,6 +259,18 @@ def main():
 
             # 继续处理其他频道
             continue
+            
+    elapsed = time.time() - start_time
+
+    if has_error:
+        print(
+            f"YouTube2KOOK finished with errors, elapsed: {elapsed:.2f}s"
+        )
+        raise RuntimeError("YouTube2KOOK execution failed")
+
+   print(
+        f"YouTube2KOOK finished successfully, elapsed: {elapsed:.2f}s"
+    )
 
 
 if __name__ == "__main__":
