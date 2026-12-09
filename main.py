@@ -170,7 +170,7 @@ def main():
 
             # 第一次运行：建立历史基线
             if channel_id not in state:
-                state[channel_id] = ids
+                state[channel_id] = ids[-100:]
                 save_state(state)
                 print(f"Initialized: {name}")
                 continue
